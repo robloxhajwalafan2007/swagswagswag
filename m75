@@ -1,0 +1,58 @@
+--// Doggo Army F3X (Tool version) | original by ItsKittyyyGD \\--
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local DOGGO_ID = 81041518691075
+local COOLDOWN = 0.5
+
+-- Find the HD Admin remote (same one as the original script)
+local rq
+pcall(function()
+	rq = ReplicatedStorage
+		:WaitForChild("HDAdminHDClient", 5)
+		:WaitForChild("Signals", 5)
+		:WaitForChild("RequestCommandSilent", 5)
+end)
+
+local function giveTool()
+	local backpack = player:WaitForChild("Backpack")
+
+	-- avoid duplicates
+	if backpack:FindFirstChild("Doggo Generator")
+		or (player.Character and player.Character:FindFirstChild("Doggo Generator")) then
+		return
+	end
+
+	local tool = Instance.new("Tool")
+	tool.Name = "Doggo Generator"
+	tool.ToolTip = "Click to generate a Doggo"
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+
+	local debounce = false
+	tool.Activated:Connect(function()
+		if debounce then return end
+		if not rq then
+			warn("[Doggo Army] HD Admin remote not found in this game.")
+			return
+		end
+		debounce = true
+		pcall(function()
+			rq:InvokeServer(";insert " .. DOGGO_ID)
+		end)
+		task.wait(COOLDOWN)
+		debounce = false
+	end)
+
+	tool.Parent = backpack
+end
+
+giveTool()
+
+-- Re-give after respawn
+player.CharacterAdded:Connect(function()
+	task.wait(1)
+	giveTool()
+end)

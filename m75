@@ -1,58 +1,104 @@
---// Doggo Army F3X (Tool version) | original by ItsKittyyyGD \\--
+--// Toolbox Tool Giver (based on Doggo Army F3X by ItsKittyyyGD) \\--
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local InsertService = game:GetService("InsertService")
 
 local player = Players.LocalPlayer
-local DOGGO_ID = 81041518691075
-local COOLDOWN = 0.5
+local TOOL_ID = 81041518691075 -- change to the toolbox tool's asset ID
 
--- Find the HD Admin remote (same one as the original script)
-local rq
-pcall(function()
-	rq = ReplicatedStorage
-		:WaitForChild("HDAdminHDClient", 5)
-		:WaitForChild("Signals", 5)
-		:WaitForChild("RequestCommandSilent", 5)
-end)
-
-local function giveTool()
-	local backpack = player:WaitForChild("Backpack")
-
-	-- avoid duplicates
-	if backpack:FindFirstChild("Doggo Generator")
-		or (player.Character and player.Character:FindFirstChild("Doggo Generator")) then
-		return
-	end
-
-	local tool = Instance.new("Tool")
-	tool.Name = "Doggo Generator"
-	tool.ToolTip = "Click to generate a Doggo"
-	tool.RequiresHandle = false
-	tool.CanBeDropped = false
-
-	local debounce = false
-	tool.Activated:Connect(function()
-		if debounce then return end
-		if not rq then
-			warn("[Doggo Army] HD Admin remote not found in this game.")
-			return
-		end
-		debounce = true
-		pcall(function()
-			rq:InvokeServer(";insert " .. DOGGO_ID)
-		end)
-		task.wait(COOLDOWN)
-		debounce = false
-	end)
-
-	tool.Parent = backpack
+local function getBackpack()
+	return player:WaitForChild("Backpack")
 end
 
-giveTool()
+local function findTool(container)
+	if container:IsA("Tool") then return container end
+	return container:FindFirstChildWhichIsA("Tool", true)
+end
 
--- Re-give after respawn
+local function give(container)
+	local tool = container and findTool(container)
+	if not tool then return false end
+	tool.Parent = getBackpack()
+	if container ~= tool then container:Destroy() end
+	return true
+end
+
+-- Method 1: load the asset directly (works in most executors)
+local function viaGetObjects()
+	local ok, objs = pcall(function()
+		return game:GetObjects("rbxassetid://" .. TOOL_ID)
+	end)
+	if ok and objs then
+		for _, obj in ipairs(objs) do
+			if give(obj) then return true end
+		end
+	end
+	return false
+end
+
+-- Method 2: InsertService (only works where the client is allowed to use it)
+local function viaInsertService()
+	local ok, model = pcall(function()
+		return InsertService:LoadAsset(TOOL_ID)
+	end)
+	return ok and model and give(model) or false
+end
+
+-- Method 3: HD Admin ;insert, then grab the tool it spawns
+local function viaHDAdmin()
+	local rq
+	pcall(function()
+		rq = ReplicatedStorage
+			:WaitForChild("HDAdminHDClient", 3)
+			:WaitForChild("Signals", 3)
+			:WaitForChild("RequestCommandSilent", 3)
+	end)
+	if not rq then return false end
+
+	local found
+	local conn = workspace.DescendantAdded:Connect(function(d)
+		if d:IsA("Tool") and not found then
+			found = d
+		end
+	end)
+
+	pcall(function()
+		rq:InvokeServer(";insert " .. TOOL_ID)
+	end)
+
+	local t = 0
+	while not found and t < 3 do
+		-- HD Admin may have already put it in the backpack
+		for _, tool in ipairs(getBackpack():GetChildren()) do
+			if tool:IsA("Tool") and tool.Name ~= "ToolboxGiver" then
+				-- nothing to move, it's already there
+			end
+		end
+		task.wait(0.1)
+		t += 0.1
+	end
+	conn:Disconnect()
+
+	if found then
+		found.Parent = getBackpack()
+		return true
+	end
+	return false
+end
+
+local function getToolFromToolbox()
+	if viaGetObjects() then return print("[Giver] Got tool via GetObjects") end
+	if viaInsertService() then return print("[Giver] Got tool via InsertService") end
+	if viaHDAdmin() then return print("[Giver] Got tool via HD Admin") end
+	warn("[Giver] Couldn't get the tool. Check the ID, or the game may block it.")
+end
+
+-- Run once now
+getToolFromToolbox()
+
+-- Re-give after every respawn (the backpack resets)
 player.CharacterAdded:Connect(function()
 	task.wait(1)
-	giveTool()
+	getToolFromToolbox()
 end)
